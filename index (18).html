@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ffd60a">
+<title>Adda</title>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#000;--mute:#6c6c70;--other:#e9e9eb;--yellow:#ffd60a;--line:rgba(60,60,67,.18);--bar:rgba(249,249,249,.82)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"Hind Siliguri",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+main{position:relative;height:100%;height:100dvh;max-width:600px;margin:auto;display:flex;flex-direction:column}
+header,form{position:absolute;left:0;right:0;z-index:1;background:var(--bar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
+header{top:0;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 16px 12px;background:var(--yellow);border-radius:0 0 24px 24px}
+h1{font-size:32px;font-weight:700;line-height:1.15}
+#sub{font-size:14px}
+#online{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0;font-size:12px}
+#dots{display:flex;justify-content:flex-end;padding-left:8px}
+#dots i{width:30px;height:30px;margin-left:-8px;display:grid;place-items:center;border-radius:50%;background:#000;border:2px solid var(--yellow);color:var(--yellow);font:700 15px/1 system-ui,sans-serif}
+#dots i::after{content:"?"}
+#log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:calc(92px + env(safe-area-inset-top)) 16px calc(68px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px}
+#log>:first-child{margin-top:auto}
+#log p{max-width:75%;flex:none;align-self:flex-start;background:var(--other);padding:8px 14px;border-radius:20px 20px 20px 6px;white-space:pre-wrap;overflow-wrap:anywhere}
+#log p.me{align-self:flex-end;background:var(--yellow);border-radius:20px 20px 6px 20px}
+#log p.note{align-self:center;background:none;text-align:center;color:var(--mute);font-size:15px;margin-bottom:12px}
+#log p.note b{display:block;color:var(--ink);font-size:20px;font-weight:600}
+form{bottom:0;display:flex;align-items:flex-end;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:.5px solid var(--line)}
+textarea{flex:1;min-width:0;resize:none;font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:21px;padding:8px 14px;height:42px;line-height:24px;scrollbar-width:none}
+textarea::-webkit-scrollbar{display:none}
+textarea:focus-visible{outline:0;border-color:#b38f00}
+button{flex:none;width:42px;height:42px;display:grid;place-items:center;color:#000;background:var(--yellow);border:0;border-radius:50%}
+button:active{transform:scale(.92)}
+button:disabled{opacity:.4}
+:focus-visible{outline:2px solid #b38f00;outline-offset:1px}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Adda</h1><p id="sub">Guess who said it</p></div><div id="online"><span id="dots" aria-hidden="true"></span><span id="count"></span></div></header>
+<div id="log" aria-live="polite"><p class="note"><b>Nobody knows who said it</b>Say anything. It all disappears when you close the page.</p></div>
+<form id="form">
+<textarea id="box" placeholder="Type a message" maxlength="500" rows="1" aria-label="Message"></textarea>
+<button id="send" disabled aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V5M5 12l7-7 7 7"/></svg></button>
+</form>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
+<script>
+// Paste these two from Supabase
+const URL_ = "https://vewjqpoznazcwsyznmmg.supabase.co";
+const KEY = "sb_publishable_QINi4BLK1xdVGZww_CKRZQ_IQp293sG";
+
+const $ = id => document.getElementById(id);
+const log = $("log"), box = $("box"), send = $("send"), count = $("count");
+
+function add(text, cls) {
+  const note = log.querySelector(".note");
+  if (note && cls !== "note") note.remove();
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const p = document.createElement("p");
+  p.className = cls || "";
+  p.textContent = String(text).slice(0, 500);
+  log.append(p);
+  if (atEnd || cls === "me") log.scrollTop = log.scrollHeight;
+}
+
+let publish;
+if (URL_ && KEY && window.supabase) {
+  const id = Math.random().toString(36).slice(2);
+  const room = window.supabase.createClient(URL_, KEY)
+    .channel("adda", { config: { presence: { key: id } } });
+  room
+    .on("broadcast", { event: "msg" }, ({ payload }) => add(payload.text))
+    .on("presence", { event: "sync" }, () => {
+      const n = Object.keys(room.presenceState()).length;
+      count.textContent = n + " online";
+      $("dots").replaceChildren(...Array.from({ length: Math.min(n, 6) }, () => document.createElement("i")));
+    })
+    .subscribe(status => {
+      const ok = status === "SUBSCRIBED";
+      send.disabled = !ok;
+      if (ok) room.track({});
+      else { count.textContent = "Connecting…"; $("dots").replaceChildren(); }
+    });
+  publish = text => room.send({ type: "broadcast", event: "msg", payload: { text } });
+} else {
+  // Without keys: works only between tabs of the same browser
+  const ch = new BroadcastChannel("adda");
+  ch.onmessage = e => add(e.data);
+  publish = text => ch.postMessage(text);
+  count.textContent = "Only this phone";
+  $("dots").append(document.createElement("i"));
+  send.disabled = false;
+}
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const text = box.value.trim();
+  if (!text || send.disabled) return;
+  publish(text);
+  add(text, "me");
+  box.value = "";
+  box.focus();
+};
+send.onpointerdown = e => e.preventDefault();
+box.onkeydown = e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    $("form").requestSubmit();
+  }
+};
+</script>
+</body>
+</html>
